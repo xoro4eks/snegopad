@@ -8,13 +8,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Snegopad</AssemblyName>
     <RootNamespace>Snegopad</RootNamespace>
-    <ApplicationIcon>Assets\snegopad.ico</ApplicationIcon>
+    <ApplicationIcon>snegopad.ico</ApplicationIcon>
     <Version>1.0.0</Version>
     <Product>Снегопад</Product>
     <Description>Снегопад на рабочем столе Windows 11 с сугробами на окнах</Description>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Assets\snegopad.ico" />
+    <EmbeddedResource Include="snegopad.ico" />
   </ItemGroup>
 </Project>
