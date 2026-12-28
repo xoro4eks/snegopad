@@ -1,0 +1,100 @@
+namespace Snegopad;
+
+/// <summary>Простые ресурсы интерфейса: русский и английский.</summary>
+internal static class Localization
+{
+    public static string Language { get; private set; } = "en";
+    public static event Action? Changed;
+
+    private static readonly Dictionary<string, Dictionary<string, string>> Strings = new()
+    {
+        ["ru"] = new()
+        {
+            ["AppTitle"] = "Снегопад",
+            ["SettingsTitle"] = "Снегопад — настройки",
+            ["TrayHeader"] = "❄  Снегопад",
+            ["TrayPaused"] = "Снегопад — пауза",
+            ["Pause"] = "Пауза",
+            ["Resume"] = "Продолжить",
+            ["Settings"] = "Настройки…",
+            ["ResetSnow"] = "Сбросить сугробы",
+            ["Autostart"] = "Автозапуск с Windows",
+            ["Help"] = "Как пользоваться",
+            ["Exit"] = "Выход",
+            ["HelpText"] =
+                "«Снегопад» рисует снег поверх рабочего стола, не заходя внутрь окон.\r\n\r\n" +
+                "• Снежинки оседают только на верхней границе окон отдельными пушистыми холмиками.\r\n" +
+                "• Клик по окну вздувает сугроб облачком снежной пыли; при перетаскивании окно «нагревается» и сугроб плавно тает.\r\n" +
+                "• Пауза, настройки и автозапуск — в меню трея (двойной клик по значку — пауза).",
+            ["SettingsSubtitle"] = "пушистые настройки для уютной зимы",
+            ["PauseSnow"] = "приостановить снегопад",
+            ["Density"] = "плотность снежинок",
+            ["Speed"] = "скорость падения",
+            ["Wind"] = "сила ветра",
+            ["Drifts"] = "накапливать пушистые сугробы",
+            ["DriftHeight"] = "высота сугробов",
+            ["Fps"] = "частота обновления",
+            ["FpsAuto"] = "авто (рекомендуется)",
+            ["Fps30"] = "30 FPS (экономнее)",
+            ["Fps60"] = "60 FPS (плавнее)",
+            ["Language"] = "язык / language",
+            ["LangRu"] = "Русский",
+            ["LangEn"] = "English",
+            ["Reset"] = "сбросить сугробы ☁",
+            ["Done"] = "готово ♥",
+        },
+        ["en"] = new()
+        {
+            ["AppTitle"] = "Snowfall",
+            ["SettingsTitle"] = "Snowfall — Settings",
+            ["TrayHeader"] = "❄  Snowfall",
+            ["TrayPaused"] = "Snowfall — paused",
+            ["Pause"] = "Pause",
+            ["Resume"] = "Resume",
+            ["Settings"] = "Settings…",
+            ["ResetSnow"] = "Clear snowdrifts",
+            ["Autostart"] = "Start with Windows",
+            ["Help"] = "How to use",
+            ["Exit"] = "Exit",
+            ["HelpText"] =
+                "Snowfall draws snow over your desktop without entering windows.\r\n\r\n" +
+                "• Flakes settle only on the top edge of windows and form soft little snowdrifts.\r\n" +
+                "• Clicking a window puffs up its snow; dragging a window gently warms and melts the drift.\r\n" +
+                "• Pause, settings and autostart are in the tray menu (double-click the icon to pause).",
+            ["SettingsSubtitle"] = "fluffy settings for a cozy winter",
+            ["PauseSnow"] = "pause snowfall",
+            ["Density"] = "snowflake density",
+            ["Speed"] = "falling speed",
+            ["Wind"] = "wind strength",
+            ["Drifts"] = "accumulate fluffy snowdrifts",
+            ["DriftHeight"] = "snowdrift height",
+            ["Fps"] = "refresh rate",
+            ["FpsAuto"] = "auto (recommended)",
+            ["Fps30"] = "30 FPS (lighter)",
+            ["Fps60"] = "60 FPS (smoother)",
+            ["Language"] = "язык / language",
+            ["LangRu"] = "Русский",
+            ["LangEn"] = "English",
+            ["Reset"] = "clear snowdrifts ☁",
+            ["Done"] = "done ♥",
+        }
+    };
+
+    public static void Set(string lang)
+    {
+        if (!Strings.ContainsKey(lang)) lang = "en";
+        if (Language == lang) return;
+        Language = lang;
+        Changed?.Invoke();
+    }
+
+    public static string Get(string key) =>
+        Strings.TryGetValue(Language, out var dict) && dict.TryGetValue(key, out var value) ? value : key;
+
+    public static readonly Accessor Text = new();
+
+    public sealed class Accessor
+    {
+        public string this[string key] => Get(key);
+    }
+}
