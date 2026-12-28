@@ -16,7 +16,7 @@ Windows 11 didn't have anything like that which felt right, so I made one.
 
 ## Getting it
 
-Grab `Snegopad.exe` from Releases (self-contained, no .NET install needed) and double-click it. There's no main window — look for the snowflake in the system tray.
+Grab `Snegopad.exe` from Releases (lightweight single-file build, needs the .NET 8 Desktop Runtime) and double-click it. There's no main window — look for the snowflake in the system tray. If you'd rather have one standalone exe with zero dependencies, clone the repo and run `build.bat` — that produces a ~154 MB self-contained build.
 
 To build from source you need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) with Windows Desktop:
 
