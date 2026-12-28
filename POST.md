@@ -8,6 +8,6 @@ two details I'm kind of happy about:
 
 it's click-through, barely uses any CPU, pauses when the screen locks, and has a tray menu with density / wind / speed / drift height / refresh rate / autostart + RU/EN settings (the settings window is deliberately soft and italic because why not).
 
-source + self-contained exe: <REPO_URL>
+source + self-contained exe: https://github.com/xoro4eks/snegopad
 
 if you try it and a window behaves weirdly with the snow, tell me — still polishing the window tracking :)
