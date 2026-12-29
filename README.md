@@ -16,6 +16,18 @@ I wanted snow on my desktop without a heavy winter wallpaper or a screensaver ge
 - **Light on your PC.** Hardware-accelerated rendering, capped refresh rate, adaptive quality, pauses when the screen is locked, single instance.
 - **Tray controls.** Double-click the snowflake to pause. Right-click for density, fall speed, wind, snowdrift height, refresh rate, autostart and RU/EN language. Everything applies instantly and saves automatically.
 
+## Screenshots
+
+![Snowfall on the Windows 11 desktop](Media/04-showcase.png)
+
+![Soft snowdrift on a window top](Media/03-snowdrift.png)
+
+![Fluffy settings window](Media/02-settings.png)
+
+![Live snowfall capture](Media/05-live-capture.gif)
+
+[Full desktop capture](Media/01-desktop.png) · [Winter wallpaper used in the shots](Media/wallpaper.jpg)
+
 ## Getting it
 
 Download `Snegopad.exe` from Releases and double-click it. To build from source, grab the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) with Windows Desktop and run `build.bat` for a single self-contained exe.
