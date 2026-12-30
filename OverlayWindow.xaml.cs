@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -19,6 +20,7 @@ public sealed partial class OverlayWindow : Window
 
     private double _scale = 1.0;
     private long _lastTimestamp;
+    private double _statusElapsed;
     private double _accum;
     private bool _sessionLocked;
     private readonly bool _softwareRendering;
@@ -77,6 +79,7 @@ public sealed partial class OverlayWindow : Window
         _engine.SetDriftsEnabled(_settings.DriftsEnabled);
         _engine.SetMaxDriftHeight(_settings.MaxDriftHeight);
         _engine.SetQualityCap(_softwareRendering ? 0.75 : 1.0);
+        _engine.OverWindows = _settings.SnowOverWindows;
         _lastTimestamp = Stopwatch.GetTimestamp();
     }
 
@@ -137,13 +140,24 @@ public sealed partial class OverlayWindow : Window
         _tracker.RefreshFast(_scale);
         _engine.FastMode = _tracker.IsDragging;
 
-        if (!_settings.Paused && !_sessionLocked)
+        var sw = Stopwatch.StartNew();
+        _engine.Update(step, _tracker.Windows, _settings.Paused || _sessionLocked);
+        sw.Stop();
+        _engine.TrackLoad(sw.Elapsed.TotalMilliseconds);
+        dirty = true;
+
+        // Диагностика первых 30 секунд: помогает понять, что видит приложение на другом ПК.
+        _statusElapsed += step;
+        if (_statusElapsed >= 5)
         {
-            var sw = Stopwatch.StartNew();
-            _engine.Update(step, _tracker.Windows, null);
-            sw.Stop();
-            _engine.TrackLoad(sw.Elapsed.TotalMilliseconds);
-            dirty = true;
+            _statusElapsed = 0;
+            try
+            {
+                string line = $"[{DateTime.Now:HH:mm:ss}] gpuTier={RenderCapability.Tier >> 16} scale={_scale:F2} " +
+                              $"paused={_settings.Paused} locked={_sessionLocked} {_engine.Diagnostic()}";
+                File.WriteAllText(Path.Combine(Settings.ConfigDir, "status.log"), line + "\r\n");
+            }
+            catch { }
         }
 
         if (dirty) _canvas.InvalidateVisual();

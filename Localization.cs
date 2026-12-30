@@ -23,8 +23,8 @@ internal static class Localization
             ["Exit"] = "Выход",
             ["HelpText"] =
                 "«Снегопад» рисует снег поверх рабочего стола, не заходя внутрь окон.\r\n\r\n" +
-                "• Снежинки оседают только на верхней границе окон отдельными пушистыми холмиками.\r\n" +
-                "• Клик по окну вздувает сугроб облачком снежной пыли; при перетаскивании окно «нагревается» и сугроб плавно тает.\r\n" +
+                "• Маленькие снежинки падают в мягком общем ветре и оседают на верхней границе окон.\r\n" +
+                "• Постепенно там вырастают пушистые сугробы, а нижняя часть экрана остаётся свободной.\r\n" +
                 "• Пауза, настройки и автозапуск — в меню трея (двойной клик по значку — пауза).",
             ["SettingsSubtitle"] = "пушистые настройки для уютной зимы",
             ["PauseSnow"] = "приостановить снегопад",
@@ -32,6 +32,8 @@ internal static class Localization
             ["Speed"] = "скорость падения",
             ["Wind"] = "сила ветра",
             ["Drifts"] = "накапливать пушистые сугробы",
+            ["OverWindows"] = "показывать снег поверх окон",
+            ["StartupTip"] = "Снегопад запущен! Если снежинки не видны, сверни окна (Win+D) или включи «снег поверх окон» в настройках.",
             ["DriftHeight"] = "высота сугробов",
             ["Fps"] = "частота обновления",
             ["FpsAuto"] = "авто (рекомендуется)",
@@ -58,8 +60,8 @@ internal static class Localization
             ["Exit"] = "Exit",
             ["HelpText"] =
                 "Snowfall draws snow over your desktop without entering windows.\r\n\r\n" +
-                "• Flakes settle only on the top edge of windows and form soft little snowdrifts.\r\n" +
-                "• Clicking a window puffs up its snow; dragging a window gently warms and melts the drift.\r\n" +
+                "• Tiny flakes drift in one gentle breeze and settle along the top edge of open windows.\r\n" +
+                "• Soft little snowdrifts slowly build up there, while the bottom of the screen stays clear.\r\n" +
                 "• Pause, settings and autostart are in the tray menu (double-click the icon to pause).",
             ["SettingsSubtitle"] = "fluffy settings for a cozy winter",
             ["PauseSnow"] = "pause snowfall",
@@ -67,6 +69,8 @@ internal static class Localization
             ["Speed"] = "falling speed",
             ["Wind"] = "wind strength",
             ["Drifts"] = "accumulate fluffy snowdrifts",
+            ["OverWindows"] = "show snow over windows",
+            ["StartupTip"] = "Snowfall is running! If you don't see flakes, press Win+D or enable \"show snow over windows\" in settings.",
             ["DriftHeight"] = "snowdrift height",
             ["Fps"] = "refresh rate",
             ["FpsAuto"] = "auto (recommended)",

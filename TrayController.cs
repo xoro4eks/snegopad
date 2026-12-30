@@ -83,6 +83,18 @@ internal sealed class TrayController : IDisposable
         _menu.Opening += (_, _) => SyncMenu();
         Localization.Changed += SyncMenu;
         SyncMenu();
+
+        if (!_settings.TipShown)
+        {
+            _settings.TipShown = true;
+            _settings.Save();
+            WinApplication.Current.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { _icon.ShowBalloonTip(6000, Localization.Text["AppTitle"],
+                    Localization.Text["StartupTip"], ToolTipIcon.Info); }
+                catch { }
+            }));
+        }
     }
 
     public void ShowSettings()

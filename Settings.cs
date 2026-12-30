@@ -30,6 +30,12 @@ public sealed class Settings
     /// <summary>Язык интерфейса: ru или en.</summary>
     public string Language { get; set; } = "en";
 
+    /// <summary>Показывать снег также поверх развёрнутых окон.</summary>
+    public bool SnowOverWindows { get; set; }
+
+    /// <summary>Показывать ли подсказку при первом запуске.</summary>
+    public bool TipShown { get; set; }
+
     /// <summary>Пауза не сохраняется между запусками.</summary>
     public bool Paused { get; set; }
 

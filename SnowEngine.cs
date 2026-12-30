@@ -91,12 +91,15 @@ internal sealed class SnowEngine
     private int _workSamples;
 
     public bool FastMode;
+    public bool OverWindows;
 
     private static readonly LinearGradientBrush DriftBrush = CreateDriftBrush();
     private static readonly SolidColorBrush DriftShadowBrush = MakeBrush(System.Windows.Media.Color.FromArgb(34, 145, 180, 225));
     private static readonly SolidColorBrush SparkleBrush = MakeBrush(System.Windows.Media.Color.FromArgb(150, 255, 255, 255));
     private static readonly SolidColorBrush MistBrush = MakeBrush(System.Windows.Media.Color.FromArgb(65, 222, 240, 255));
     private static readonly SolidColorBrush HaloBrush = MakeBrush(System.Windows.Media.Color.FromArgb(24, 195, 220, 255));
+    // Тонкая холодная каёмка, чтобы белые снежинки были видны и на светлых обоях.
+    private static readonly SolidColorBrush FlakeRimBrush = MakeBrush(System.Windows.Media.Color.FromArgb(75, 105, 150, 205));
     private static readonly SolidColorBrush[] FlakeBrushes = CreateFlakeBrushes();
 
     public SnowEngine()
@@ -193,11 +196,20 @@ internal sealed class SnowEngine
         }
     }
 
-    public void Update(double dt, IReadOnlyList<WindowInfo> windows, double? bottomTrayTop)
+    public void Update(double dt, IReadOnlyList<WindowInfo> windows, bool paused)
     {
         _time += dt;
         double wind = CurrentWind();
+        // Список окон и z-порядок обновляются даже на паузе,
+        // чтобы сугроб никогда не просвечивал через перекрывающие окна.
         SyncSurfaces(windows);
+
+        if (paused)
+        {
+            FadeSnow(dt);
+            UpdateMist(dt, wind);
+            return;
+        }
 
         if (!FastMode)
         {
@@ -289,6 +301,19 @@ internal sealed class SnowEngine
             _surfaces.Remove(key);
 
         _active.Sort(static (a, b) => a.Y.CompareTo(b.Y));
+    }
+
+    /// <summary>На паузе снег не замирает, а мягко и постепенно тает и уходит.</summary>
+    private void FadeSnow(double dt)
+    {
+        double keep = Math.Exp(-1.8 * dt);
+        for (int si = 0; si < _active.Count; si++)
+        {
+            var h = _active[si].H;
+            for (int i = 0; i < h.Length; i++)
+                if (h[i] > 0) h[i] = h[i] * (float)keep < 0.15f ? 0 : h[i] * (float)keep;
+        }
+        _flakeCount = Math.Max(0, _flakeCount - (int)Math.Ceiling(110 * dt));
     }
 
     private void ApplyHeat(double dt, double wind)
@@ -420,12 +445,12 @@ internal sealed class SnowEngine
     {
         f.X = _virtualLeft + _rng.NextDouble() * _virtualWidth;
         f.Y = fromTop ? _virtualTop - 4 - _rng.NextDouble() * 45 : _virtualTop + _rng.NextDouble() * _virtualHeight;
-        f.R = 0.9 + _rng.NextDouble() * 1.5;
+        f.R = 1.3 + _rng.NextDouble() * 1.7;
         f.Vy = 18 + f.R * 12 + _rng.NextDouble() * 6;
         f.SwayAmp = 2 + _rng.NextDouble() * 5;
         f.SwayFreq = 0.4 + _rng.NextDouble() * 0.4;
         f.Phase = _rng.NextDouble() * Math.PI * 2;
-        f.Opacity = 0.5 + _rng.NextDouble() * 0.42;
+        f.Opacity = 0.72 + _rng.NextDouble() * 0.28;
     }
 
     private void UpdateFlakes(double dt, double wind)
@@ -516,6 +541,7 @@ internal sealed class SnowEngine
 
     private bool IsInsideWindow(double x, double y)
     {
+        if (OverWindows) return false;
         for (int i = 0; i < _active.Count; i++)
         {
             var s = _active[i];
@@ -528,6 +554,7 @@ internal sealed class SnowEngine
     /// <summary>True, если точка закрыта окном, лежащим выше в z-порядке.</summary>
     private bool IsOccluded(Surface s, double x, double y)
     {
+        if (OverWindows) return false;
         for (int i = 0; i < _active.Count; i++)
         {
             var other = _active[i];
@@ -638,6 +665,8 @@ internal sealed class SnowEngine
             if (IsInsideWindow(f.X, f.Y)) continue;
 
             var p = new Point(f.X, f.Y);
+            if (_quality > 0.45)
+                dc.DrawEllipse(FlakeRimBrush, null, p, f.R * 1.35, f.R * 1.35);
             if (halos && f.R > 2.05)
                 dc.DrawEllipse(HaloBrush, null, p, f.R * 2.2, f.R * 2.2);
 
@@ -667,7 +696,17 @@ internal sealed class SnowEngine
     {
         var arr = new SolidColorBrush[8];
         for (int i = 0; i < arr.Length; i++)
-            arr[i] = MakeBrush(System.Windows.Media.Color.FromArgb((byte)(110 + i * 18), 250, 253, 255));
+            arr[i] = MakeBrush(System.Windows.Media.Color.FromArgb((byte)(155 + i * 14), 255, 255, 255));
         return arr;
+    }
+
+    public string Diagnostic()
+    {
+        int drifts = 0;
+        foreach (var s in _active) drifts += s.H.Length;
+        return $"virtual=({_virtualLeft},{_virtualTop},{_virtualWidth},{_virtualHeight}) " +
+               $"surfaces={_active.Count} flakes={_flakeCount}/{_flakes.Length} mist={_mistCount} " +
+               $"quality={_quality:F2} cap={_qualityCap:F2} fast={FastMode} over={OverWindows} " +
+               $"density={_density:F2} speed={_speed:F2} wind={_windStrength:F2} drifts={_driftsEnabled} cols={drifts}";
     }
 }
