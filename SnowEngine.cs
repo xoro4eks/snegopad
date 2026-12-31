@@ -46,6 +46,11 @@ internal sealed class SnowEngine
         public double X, Y, Vx, Vy, R, Alpha;
     }
 
+    private struct Tree
+    {
+        public double X, Y, Height, Target, Life, Seed, Shake;
+    }
+
     private sealed class Surface
     {
         public IntPtr Hwnd;
@@ -119,6 +124,8 @@ internal sealed class SnowEngine
     private readonly List<Snowman> _snowmen = new(10);
     private readonly List<Burst> _bursts = new(40);
     private readonly List<Shard> _shards = new(160);
+    private readonly List<Tree> _trees = new(6);
+    private double _treeSpawnAccum;
     private int _grabbedIndex = -1;
     private double _grabLastX, _grabLastY, _grabVx, _grabVy;
     private double _snowmanSpawnAccum;
@@ -126,6 +133,10 @@ internal sealed class SnowEngine
     private static readonly SolidColorBrush SnowmanCoalBrush = MakeBrush(System.Windows.Media.Color.FromArgb(240, 45, 55, 70));
     private static readonly SolidColorBrush SnowmanCarrotBrush = MakeBrush(System.Windows.Media.Color.FromArgb(245, 245, 130, 55));
     private static readonly SolidColorBrush SnowmanScarfBrush = MakeBrush(System.Windows.Media.Color.FromArgb(235, 90, 155, 220));
+    private static readonly SolidColorBrush TreeGreenBrush = MakeBrush(System.Windows.Media.Color.FromArgb(255, 34, 94, 72));
+    private static readonly SolidColorBrush TreeGreenTopBrush = MakeBrush(System.Windows.Media.Color.FromArgb(255, 46, 118, 88));
+    private static readonly SolidColorBrush TreeTrunkBrush = MakeBrush(System.Windows.Media.Color.FromArgb(255, 105, 72, 50));
+    private static readonly SolidColorBrush TreeStarBrush = MakeBrush(System.Windows.Media.Color.FromArgb(255, 255, 214, 95));
 
     private static readonly LinearGradientBrush DriftBrush = CreateDriftBrush();
     private static readonly SolidColorBrush DriftShadowBrush = MakeBrush(System.Windows.Media.Color.FromArgb(34, 145, 180, 225));
@@ -749,6 +760,7 @@ internal sealed class SnowEngine
             _snowmen.Clear();
             _bursts.Clear();
             _shards.Clear();
+            _trees.Clear();
             _grabbedIndex = -1;
             if (_bottom.H.Length > 0) Array.Clear(_bottom.H);
             return;
@@ -766,6 +778,26 @@ internal sealed class SnowEngine
 
     private void UpdateExperimental(double dt, double wind)
     {
+        // С некоторых пор сугроб на дне может прорасти ёлочкой.
+        _treeSpawnAccum += dt;
+        if (_treeSpawnAccum >= 3.5)
+        {
+            _treeSpawnAccum = 0;
+            if (_trees.Count < 4 && _rng.NextDouble() < 0.32)
+                TrySproutTree();
+        }
+        for (int i = _trees.Count - 1; i >= 0; i--)
+        {
+            var t = _trees[i];
+            if (t.Height < t.Target)
+                t.Height = Math.Min(t.Target, t.Height + t.Target * dt * 0.65);
+            t.Life -= dt;
+            if (t.Life <= 0) t.Height -= 32 * dt;
+            t.Shake *= Math.Exp(-5 * dt);
+            if (t.Height <= 0.5) _trees.RemoveAt(i);
+            else _trees[i] = t;
+        }
+
         // Из накопленного снега внизу периодически лепятся снеговички.
         _snowmanSpawnAccum += dt;
         if (_snowmanSpawnAccum >= 0.8 && _snowmen.Count < 7)
@@ -824,6 +856,22 @@ internal sealed class SnowEngine
                 s.Y += s.Vy * dt;
                 s.Squash *= Math.Exp(-4 * dt);
 
+                bool treeHit = false;
+                for (int ti = 0; ti < _trees.Count; ti++)
+                {
+                    var t = _trees[ti];
+                    if (t.Height > 12 && Math.Abs(s.X - t.X) < 14 && s.Y < t.Y && s.Y > t.Y - t.Height)
+                    {
+                        t.Shake = 1.0;
+                        _trees[ti] = t;
+                        Shatter(s);
+                        _snowmen.RemoveAt(i);
+                        treeHit = true;
+                        break;
+                    }
+                }
+                if (treeHit) continue;
+
                 bool hitWall = s.X < _virtualLeft + 10 || s.X > _virtualLeft + _virtualWidth - 10
                             || s.Y < _virtualTop + 10;
                 if (!hitWall)
@@ -870,6 +918,33 @@ internal sealed class SnowEngine
             sh.Alpha -= 1.15 * dt;
             if (sh.Alpha <= 0) _shards.RemoveAt(i);
             else _shards[i] = sh;
+        }
+    }
+
+    private void TrySproutTree()
+    {
+        var h = _bottom.H;
+        if (h.Length == 0) return;
+        for (int attempt = 0; attempt < 24; attempt++)
+        {
+            int col = _rng.Next(h.Length);
+            if (h[col] < 6) continue;
+            double x = _bottom.X + (col + 0.5) * ColumnWidth;
+            bool near = false;
+            for (int i = 0; i < _trees.Count; i++)
+                if (Math.Abs(_trees[i].X - x) < 110) { near = true; break; }
+            if (near) continue;
+            h[col] = Math.Max(0, h[col] - 2.5f);
+            _trees.Add(new Tree
+            {
+                X = x,
+                Y = _bottom.Y - h[col],
+                Height = 1,
+                Target = 46 + _rng.NextDouble() * 38,
+                Life = 45 + _rng.NextDouble() * 30,
+                Seed = _rng.NextDouble() * Math.PI * 2
+            });
+            return;
         }
     }
 
@@ -974,6 +1049,50 @@ internal sealed class SnowEngine
             }
             geo.Freeze();
             dc.DrawGeometry(DriftBrush, null, geo);
+        }
+
+        // Ёлочки, выросшие из сугроба
+        for (int i = 0; i < _trees.Count; i++)
+        {
+            var t = _trees[i];
+            double H = t.Height;
+            if (H < 2) continue;
+            double sway = Math.Sin(_time * 1.3 + t.Seed) * 2.2
+                        + Math.Sin(_time * 28) * t.Shake * 3.5;
+            dc.DrawRectangle(TreeTrunkBrush, null,
+                new Rect(t.X - 3, t.Y - H * 0.20, 6, Math.Max(2, H * 0.22)));
+
+            for (int k = 0; k < 3; k++)
+            {
+                double baseY = t.Y - H * (0.14 + k * 0.25);
+                double half = H * (0.34 - k * 0.075);
+                double topY = baseY - H * 0.40;
+                double off = sway * (0.4 + k * 0.25);
+                double px = t.X + off;
+
+                var tri = new StreamGeometry();
+                using (var ctx = tri.Open())
+                {
+                    ctx.BeginFigure(new Point(px, topY), true, true);
+                    ctx.LineTo(new Point(px + half, baseY), true, false);
+                    ctx.LineTo(new Point(px - half, baseY), true, false);
+                }
+                tri.Freeze();
+                dc.DrawGeometry(k == 2 ? TreeGreenTopBrush : TreeGreenBrush, null, tri);
+
+                // Снежная шапочка на ветках
+                var cap = new StreamGeometry();
+                using (var ctx = cap.Open())
+                {
+                    ctx.BeginFigure(new Point(px, topY), true, true);
+                    ctx.LineTo(new Point(px + half * 0.52, topY + H * 0.19), true, false);
+                    ctx.LineTo(new Point(px - half * 0.52, topY + H * 0.19), true, false);
+                }
+                cap.Freeze();
+                dc.DrawGeometry(FlakeBrushes[7], null, cap);
+            }
+            dc.DrawEllipse(TreeStarBrush, null,
+                new Point(t.X + sway, t.Y - H * 1.06), 2.4, 2.4);
         }
 
         // Вспышки и «фантомные» снежинки от удара о стену

@@ -15,7 +15,7 @@ I wanted snow on my desktop without a heavy winter wallpaper or a screensaver ge
 - **Nothing in your way.** Click-through overlay, no main window, no popups.
 - **Light on your PC.** Hardware-accelerated rendering, capped refresh rate, adaptive quality, pauses when the screen is locked, single instance.
 - **Tray controls.** Double-click the snowflake to pause. Right-click for density, fall speed, wind, snowdrift height, refresh rate, autostart and RU/EN language. Everything applies instantly and saves automatically.
-- **Experimental mode.** A playful extra you can switch on in settings or the tray menu: snow piles up along the bottom and little snowmen appear. They hop and shatter into glittering snow dust when they hit the snow, and you can grab one with the cursor and fling it at a wall.
+- **Experimental mode.** A playful extra you can switch on in settings or the tray menu: snow piles up along the bottom and little snowmen appear, hop and shatter into glittering snow dust when they hit the snow. Every now and then a tiny snow-capped spruce tree sprouts from the drift, and you can grab a snowman with the cursor and fling it at a wall.
 
 ## Screenshots
 
