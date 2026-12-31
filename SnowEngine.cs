@@ -27,6 +27,32 @@ internal sealed class SnowEngine
         public double X, Y, R, Alpha, Vx, Vy;
     }
 
+    // Экспериментальный режим: снеговички и папки внизу экрана
+    private struct Snowman
+    {
+        public double X, Y, Vx, Vy, R;
+        public int State;      // 0 — стоит, 1 — летит, 2 — схвачен курсором
+        public double Timer;
+        public int TargetFolder;
+        public double Squash;
+    }
+
+    private struct FolderBox
+    {
+        public double X, Y, W, H;
+        public double Wiggle;
+    }
+
+    private struct Burst
+    {
+        public double X, Y, R, Alpha;
+    }
+
+    private struct Shard
+    {
+        public double X, Y, Vx, Vy, R, Alpha;
+    }
+
     private sealed class Surface
     {
         public IntPtr Hwnd;
@@ -37,6 +63,7 @@ internal sealed class SnowEngine
         public double MistAccum;
         public double Seed;
         public bool HasLast;
+        public bool IsWindow;
         public int Z;
         public uint Pid;
         public string ClassName = string.Empty;
@@ -92,6 +119,23 @@ internal sealed class SnowEngine
 
     public bool FastMode;
     public bool OverWindows;
+    public bool Experimental;
+    public double InputScale = 1.0;
+
+    private Surface _bottom = new() { Hwnd = new IntPtr(-1), IsWindow = false, MaxSnow = 26, Z = int.MaxValue };
+    private readonly List<Snowman> _snowmen = new(10);
+    private readonly List<FolderBox> _folders = new(6);
+    private readonly List<Burst> _bursts = new(40);
+    private readonly List<Shard> _shards = new(160);
+    private int _grabbedIndex = -1;
+    private double _grabLastX, _grabLastY, _grabVx, _grabVy;
+    private double _snowmanSpawnAccum;
+
+    private static readonly SolidColorBrush FolderBrush = MakeBrush(System.Windows.Media.Color.FromArgb(225, 250, 204, 110));
+    private static readonly SolidColorBrush FolderTabBrush = MakeBrush(System.Windows.Media.Color.FromArgb(235, 235, 178, 70));
+    private static readonly SolidColorBrush SnowmanCoalBrush = MakeBrush(System.Windows.Media.Color.FromArgb(240, 45, 55, 70));
+    private static readonly SolidColorBrush SnowmanCarrotBrush = MakeBrush(System.Windows.Media.Color.FromArgb(245, 245, 130, 55));
+    private static readonly SolidColorBrush SnowmanScarfBrush = MakeBrush(System.Windows.Media.Color.FromArgb(235, 90, 155, 220));
 
     private static readonly LinearGradientBrush DriftBrush = CreateDriftBrush();
     private static readonly SolidColorBrush DriftShadowBrush = MakeBrush(System.Windows.Media.Color.FromArgb(34, 145, 180, 225));
@@ -203,6 +247,7 @@ internal sealed class SnowEngine
         // Список окон и z-порядок обновляются даже на паузе,
         // чтобы сугроб никогда не просвечивал через перекрывающие окна.
         SyncSurfaces(windows);
+        SetupExperimental();
 
         if (paused)
         {
@@ -225,6 +270,7 @@ internal sealed class SnowEngine
         UpdateMist(dt, wind);
         EnsureFlakeCount();
         UpdateFlakes(dt, wind);
+        if (Experimental) UpdateExperimental(dt, wind);
     }
 
     private double CurrentWind() => _windStrength * (
@@ -277,6 +323,7 @@ internal sealed class SnowEngine
                 s.ClassName = w.ClassName;
             }
             s.Z = w.Z;
+            s.IsWindow = true;
             s.X = w.X;
             s.Y = w.Y;
             s.Width = w.Width;
@@ -490,7 +537,8 @@ internal sealed class SnowEngine
                     if (_driftsEnabled)
                     {
                         int col = (int)((f.X - hit.X) / ColumnWidth) + (wind > 3 ? 1 : wind < -3 ? -1 : 0);
-                        float added = Deposit(hit, col, 4.2 + f.R * 0.6);
+                        double boost = Experimental && ReferenceEquals(hit, _bottom) ? 3.5 : 1.0;
+                        float added = Deposit(hit, col, (4.2 + f.R * 0.6) * boost);
                         // На насыщенном сугробе снежинка незаметно растворяется лёгким паром.
                         if (added < 0.12f && _rng.NextDouble() < 0.3)
                             SpawnMist(f.X, hitTop, wind, 0.18);
@@ -577,6 +625,8 @@ internal sealed class SnowEngine
 
     public void Render(DrawingContext dc)
     {
+        RenderExperimental(dc);
+
         if (_driftsEnabled)
         {
             for (int si = 0; si < _active.Count; si++)
@@ -699,6 +749,323 @@ internal sealed class SnowEngine
             arr[i] = MakeBrush(System.Windows.Media.Color.FromArgb((byte)(155 + i * 14), 255, 255, 255));
         return arr;
     }
+
+    // ---------------- Экспериментальный режим: снеговички ----------------
+
+    private void SetupExperimental()
+    {
+        if (!Experimental)
+        {
+            _snowmen.Clear();
+            _bursts.Clear();
+            _shards.Clear();
+            _grabbedIndex = -1;
+            if (_bottom.H.Length > 0) Array.Clear(_bottom.H);
+            return;
+        }
+
+        _bottom.X = _virtualLeft;
+        // Приподнимаем над панелью задач Windows 11, чтобы снеговички и папки не сливались с ней.
+        _bottom.Y = _virtualTop + _virtualHeight - 54;
+        _bottom.Width = _virtualWidth;
+        _bottom.Height = 2;
+        _bottom.MaxSnow = 24;
+        if (_bottom.NeedsResize(_virtualWidth)) _bottom.ResizeColumns(_virtualWidth, 7.3);
+        _active.Add(_bottom);
+
+        if (_folders.Count == 0)
+        {
+            double w = 56, h = 38;
+            double y = _bottom.Y - 30;
+            double[] fractions = { 0.14, 0.37, 0.63, 0.86 };
+            foreach (double f in fractions)
+                _folders.Add(new FolderBox { X = _virtualLeft + _virtualWidth * f, Y = y, W = w, H = h });
+        }
+    }
+
+    private void UpdateExperimental(double dt, double wind)
+    {
+        // Из накопленного снега внизу периодически лепятся снеговички.
+        _snowmanSpawnAccum += dt;
+        if (_snowmanSpawnAccum >= 0.8 && _snowmen.Count < 7)
+        {
+            _snowmanSpawnAccum = 0;
+            var h = _bottom.H;
+            int best = -1;
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                int col = _rng.Next(h.Length);
+                if (h[col] >= 6) { best = col; break; }
+            }
+            if (best >= 0)
+            {
+                double ox = (best + 0.5) * ColumnWidth;
+                for (int k = -4; k <= 4; k++)
+                {
+                    int col = best + k;
+                    if (col >= 0 && col < h.Length)
+                        h[col] = Math.Max(0f, h[col] - 3.2f * (1 - Math.Abs(k) / 5f));
+                }
+                _snowmen.Add(new Snowman
+                {
+                    X = _bottom.X + ox,
+                    Y = _bottom.Y - 4,
+                    R = 7.5 + _rng.NextDouble() * 2.0,
+                    State = 0,
+                    Timer = 4 + _rng.NextDouble() * 7
+                });
+            }
+        }
+
+        const double G = 900;
+        for (int i = _snowmen.Count - 1; i >= 0; i--)
+        {
+            var s = _snowmen[i];
+            if (s.State == 0)
+            {
+                int col = Math.Clamp((int)((s.X - _bottom.X) / ColumnWidth), 0, _bottom.H.Length - 1);
+                s.Y = _bottom.Y - _bottom.H[col] - 2;
+                s.Squash *= Math.Exp(-6 * dt);
+                s.Timer -= dt;
+                if (s.Timer <= 0 && _folders.Count > 0)
+                {
+                    s.TargetFolder = _rng.Next(_folders.Count);
+                    var fld = _folders[s.TargetFolder];
+                    double T = 0.75 + _rng.NextDouble() * 0.45;
+                    s.Vx = (fld.X - s.X) / T;
+                    s.Vy = (fld.Y - s.Y - 0.5 * G * T * T) / T;
+                    s.State = 1;
+                    s.Squash = -0.25;
+                }
+            }
+            else if (s.State == 1)
+            {
+                s.Vy += G * dt;
+                s.X += s.Vx * dt;
+                s.Y += s.Vy * dt;
+                s.Squash *= Math.Exp(-4 * dt);
+
+                bool delivered = false;
+                for (int fi = 0; fi < _folders.Count; fi++)
+                {
+                    var f = _folders[fi];
+                    if (Math.Abs(s.X - f.X) < f.W * 0.55 + s.R && Math.Abs(s.Y - f.Y) < f.H * 0.6 + s.R)
+                    {
+                        f.Wiggle = 1.0;
+                        _folders[fi] = f;
+                        AddBurst(s.X, s.Y, 1.0);
+                        _snowmen.RemoveAt(i);
+                        delivered = true;
+                        break;
+                    }
+                }
+                if (delivered) continue;
+
+                bool hitWall = s.X < _virtualLeft + 10 || s.X > _virtualLeft + _virtualWidth - 10
+                            || s.Y < _virtualTop + 10;
+                if (!hitWall)
+                {
+                    for (int si = 0; si < _active.Count; si++)
+                    {
+                        var surf = _active[si];
+                        if (!surf.IsWindow || s.Y < surf.Y || s.Y > surf.Y + surf.Height) continue;
+                        if (Math.Abs(s.X - surf.X) < 8 || Math.Abs(s.X - (surf.X + surf.Width)) < 8)
+                        { hitWall = true; break; }
+                    }
+                }
+                if (hitWall)
+                {
+                    Shatter(s);
+                    _snowmen.RemoveAt(i);
+                    continue;
+                }
+                int bc = Math.Clamp((int)((s.X - _bottom.X) / ColumnWidth), 0, _bottom.H.Length - 1);
+                if (s.Y >= _bottom.Y - _bottom.H[bc] - 3 && s.Vy > 0)
+                {
+                    AddBurst(s.X, s.Y, 0.6);
+                    _snowmen.RemoveAt(i);
+                    continue;
+                }
+            }
+            _snowmen[i] = s;
+        }
+
+        for (int i = 0; i < _folders.Count; i++)
+        {
+            var f = _folders[i];
+            if (f.Wiggle > 0) { f.Wiggle = Math.Max(0, f.Wiggle - dt * 2.2); _folders[i] = f; }
+        }
+        for (int i = _bursts.Count - 1; i >= 0; i--)
+        {
+            var b = _bursts[i];
+            b.R += 38 * dt;
+            b.Alpha -= 1.6 * dt;
+            if (b.Alpha <= 0) _bursts.RemoveAt(i);
+            else _bursts[i] = b;
+        }
+        for (int i = _shards.Count - 1; i >= 0; i--)
+        {
+            var sh = _shards[i];
+            sh.Vy += 260 * dt;
+            sh.Vx *= Math.Exp(-1.6 * dt);
+            sh.X += sh.Vx * dt;
+            sh.Y += sh.Vy * dt;
+            sh.Alpha -= 1.15 * dt;
+            if (sh.Alpha <= 0) _shards.RemoveAt(i);
+            else _shards[i] = sh;
+        }
+    }
+
+    private void AddBurst(double x, double y, double power)
+    {
+        if (_bursts.Count >= MaxMist) return;
+        _bursts.Add(new Burst { X = x, Y = y, R = 4, Alpha = Math.Clamp(power, 0.3, 1.0) });
+    }
+
+    private void Shatter(Snowman s)
+    {
+        AddBurst(s.X, s.Y - s.R * 2, 1.0);
+        // Ненастоящие снежинки: разлетаются и просто растворяются, не попадая в общий снегопад.
+        double cx = s.X, cy = s.Y - s.R * 2;
+        for (int i = 0; i < 22; i++)
+        {
+            if (_shards.Count >= 160) break;
+            double a = _rng.NextDouble() * Math.PI * 2;
+            double sp = 45 + _rng.NextDouble() * 180;
+            _shards.Add(new Shard
+            {
+                X = cx + (_rng.NextDouble() - 0.5) * 8,
+                Y = cy + (_rng.NextDouble() - 0.5) * 8,
+                Vx = Math.Cos(a) * sp,
+                Vy = Math.Sin(a) * sp - 60,
+                R = 1.2 + _rng.NextDouble() * 2.2,
+                Alpha = 0.75 + _rng.NextDouble() * 0.25
+            });
+        }
+    }
+
+    /// <summary>Возвращает true, если снеговичок схвачен/отпущен (кликать окно под ним не надо).</summary>
+    public bool OnExperimentalMouse(double physX, double physY, string kind)
+    {
+        if (!Experimental) return false;
+        double s = InputScale > 0.1 ? InputScale : 1.0;
+        double x = physX / s - _virtualLeft;
+        double y = physY / s - _virtualTop;
+
+        if (kind == "down")
+        {
+            int best = -1; double bestD = double.MaxValue;
+            for (int i = 0; i < _snowmen.Count; i++)
+            {
+                var sm = _snowmen[i];
+                double dx = x - sm.X, dy = y - (sm.Y - sm.R * 1.8);
+                double d = Math.Sqrt(dx * dx + dy * dy);
+                if (d < sm.R * 2.4 + 10 && d < bestD) { bestD = d; best = i; }
+            }
+            if (best < 0) return false;
+            _grabbedIndex = best;
+            _grabLastX = x; _grabLastY = y;
+            _grabVx = _grabVy = 0;
+            var g = _snowmen[best]; g.State = 2; _snowmen[best] = g;
+            return true;
+        }
+        if (kind == "move" && _grabbedIndex >= 0 && _grabbedIndex < _snowmen.Count)
+        {
+            double vx = Math.Clamp((x - _grabLastX) * 60, -1400, 1400);
+            double vy = Math.Clamp((y - _grabLastY) * 60, -1400, 1400);
+            _grabVx = _grabVx * 0.5 + vx * 0.5;
+            _grabVy = _grabVy * 0.5 + vy * 0.5;
+            _grabLastX = x; _grabLastY = y;
+            var g = _snowmen[_grabbedIndex];
+            g.X = x; g.Y = y + g.R * 1.8;
+            _snowmen[_grabbedIndex] = g;
+            return true;
+        }
+        if (kind == "up" && _grabbedIndex >= 0 && _grabbedIndex < _snowmen.Count)
+        {
+            var g = _snowmen[_grabbedIndex];
+            g.State = 1;
+            g.Vx = _grabVx;
+            g.Vy = _grabVy;
+            _snowmen[_grabbedIndex] = g;
+            _grabbedIndex = -1;
+            return true;
+        }
+        return false;
+    }
+
+    private void RenderExperimental(DrawingContext dc)
+    {
+        if (!Experimental) return;
+
+        // Сугроб внизу экрана
+        var h = _bottom.H;
+        int first = -1, last = -1;
+        for (int i = 0; i < h.Length; i++)
+            if (h[i] > 0.6f) { if (first < 0) first = i; last = i; }
+        if (first >= 0)
+        {
+            int start = Math.Max(0, first - 1), end = Math.Min(h.Length - 1, last + 1);
+            int step = end - start > 260 ? 3 : 2;
+            var geo = new StreamGeometry();
+            using (var ctx = geo.Open())
+            {
+                ctx.BeginFigure(new Point(_bottom.X + start * ColumnWidth, _bottom.Y + 3), true, true);
+                for (int i = start; i <= end; i += step)
+                    ctx.LineTo(new Point(_bottom.X + (i + 0.5) * ColumnWidth, _bottom.Y - h[i]), true, false);
+                ctx.LineTo(new Point(_bottom.X + (end + 0.5) * ColumnWidth, _bottom.Y + 3), true, false);
+            }
+            geo.Freeze();
+            dc.DrawGeometry(DriftBrush, null, geo);
+        }
+
+        // Папки-цели внизу
+        for (int i = 0; i < _folders.Count; i++)
+        {
+            var f = _folders[i];
+            double jx = Math.Sin(_time * 28) * 4 * f.Wiggle;
+            double jy = -Math.Abs(Math.Sin(_time * 20)) * 5 * f.Wiggle;
+            double x = f.X - f.W / 2 + jx, y = f.Y - f.H / 2 + jy;
+            dc.DrawRectangle(FolderTabBrush, null, new Rect(x + 3, y - 6, f.W * 0.42, 9));
+            dc.DrawRectangle(FolderBrush, null, new Rect(x, y, f.W, f.H));
+        }
+
+        // Вспышки и «фантомные» снежинки от удара о стену
+        for (int i = 0; i < _bursts.Count; i++)
+        {
+            var b = _bursts[i];
+            dc.DrawEllipse(PuffBurstBrush, null, new Point(b.X, b.Y), b.R, b.R);
+        }
+        for (int i = 0; i < _shards.Count; i++)
+        {
+            var sh = _shards[i];
+            dc.DrawEllipse(ShardBrush, null, new Point(sh.X, sh.Y), sh.R, sh.R);
+        }
+
+        // Снеговички
+        for (int i = 0; i < _snowmen.Count; i++)
+        {
+            var s = _snowmen[i];
+            double q = 1 + s.Squash;
+            double y = s.Y;
+            double r = s.R;
+            dc.DrawEllipse(DriftShadowBrush, null, new Point(s.X, y + 2), r * 1.1, r * 0.35);
+            dc.DrawEllipse(DriftBrush, null, new Point(s.X, y - r * 0.7 * q), r, r * 0.95 * q);
+            dc.DrawEllipse(DriftBrush, null, new Point(s.X, y - r * 1.95 * q), r * 0.74, r * 0.72 * q);
+            double headY = y - r * 2.95 * q;
+            dc.DrawEllipse(FlakeBrushes[7], null, new Point(s.X, headY), r * 0.54, r * 0.54 * q);
+            dc.DrawRectangle(SnowmanScarfBrush, null,
+                new Rect(s.X - r * 0.5, headY + r * 0.42, r, Math.Max(1.5, r * 0.2)));
+            dc.DrawEllipse(SnowmanCoalBrush, null, new Point(s.X - r * 0.18, headY - r * 0.1), 0.9, 0.9);
+            dc.DrawEllipse(SnowmanCoalBrush, null, new Point(s.X + r * 0.18, headY - r * 0.1), 0.9, 0.9);
+            dc.DrawEllipse(SnowmanCarrotBrush, null, new Point(s.X + r * 0.55, headY + r * 0.05), 1.6, 1.0);
+        }
+    }
+
+    private static readonly SolidColorBrush PuffBurstBrush =
+        MakeBrush(System.Windows.Media.Color.FromArgb(90, 255, 255, 255));
+    private static readonly SolidColorBrush ShardBrush =
+        MakeBrush(System.Windows.Media.Color.FromArgb(185, 255, 255, 255));
 
     public string Diagnostic()
     {

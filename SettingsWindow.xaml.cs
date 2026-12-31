@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow : Window
         PauseCheck.Click += (_, _) => Apply();
         DriftsCheck.Click += (_, _) => Apply();
         OverWindowsCheck.Click += (_, _) => Apply();
+        ExperimentalCheck.Click += (_, _) => Apply();
         AutostartCheck.Click += (_, _) => Apply();
         DensitySlider.ValueChanged += (_, _) => Apply();
         SpeedSlider.ValueChanged += (_, _) => Apply();
@@ -74,6 +75,7 @@ public sealed partial class SettingsWindow : Window
         PauseCheck.IsChecked = _settings.Paused;
         DriftsCheck.IsChecked = _settings.DriftsEnabled;
         OverWindowsCheck.IsChecked = _settings.SnowOverWindows;
+        ExperimentalCheck.IsChecked = _settings.Experimental;
         DensitySlider.Value = _settings.Density;
         SpeedSlider.Value = _settings.Speed;
         WindSlider.Value = _settings.Wind;
@@ -92,6 +94,7 @@ public sealed partial class SettingsWindow : Window
         _settings.Paused = PauseCheck.IsChecked == true;
         _settings.DriftsEnabled = DriftsCheck.IsChecked == true;
         _settings.SnowOverWindows = OverWindowsCheck.IsChecked == true;
+        _settings.Experimental = ExperimentalCheck.IsChecked == true;
         _settings.Density = DensitySlider.Value;
         _settings.Speed = SpeedSlider.Value;
         _settings.Wind = WindSlider.Value;
@@ -118,6 +121,7 @@ public sealed partial class SettingsWindow : Window
         WindText.Text = Localization.Text["Wind"];
         DriftsCheck.Content = Localization.Text["Drifts"];
         OverWindowsCheck.Content = Localization.Text["OverWindows"];
+        ExperimentalCheck.Content = Localization.Text["Experimental"];
         HeightText.Text = Localization.Text["DriftHeight"];
         FpsText.Text = Localization.Text["Fps"];
         FpsAutoItem.Content = Localization.Text["FpsAuto"];

@@ -36,6 +36,9 @@ public sealed class Settings
     /// <summary>Показывать ли подсказку при первом запуске.</summary>
     public bool TipShown { get; set; }
 
+    /// <summary>Экспериментальный режим: снеговички, папки внизу и рассыпание о стену.</summary>
+    public bool Experimental { get; set; }
+
     /// <summary>Пауза не сохраняется между запусками.</summary>
     public bool Paused { get; set; }
 
@@ -79,6 +82,9 @@ public sealed class Settings
                     case "fpslimit":
                         if (int.TryParse(val, out int fps)) s.FpsLimit = fps == 30 || fps == 60 ? fps : 0;
                         break;
+                    case "experimental":
+                        s.Experimental = val == "1";
+                        break;
                     case "language":
                         if (val.Equals("en", StringComparison.OrdinalIgnoreCase) ||
                             val.Equals("ru", StringComparison.OrdinalIgnoreCase))
@@ -108,7 +114,8 @@ public sealed class Settings
                 $"DriftsEnabled={(DriftsEnabled ? 1 : 0)}\r\n" +
                 $"MaxDriftHeight={F(MaxDriftHeight)}\r\n" +
                 $"FpsLimit={FpsLimit}\r\n" +
-                $"Language={Language}\r\n");
+                $"Language={Language}\r\n" +
+                $"Experimental={(Experimental ? 1 : 0)}\r\n");
         }
         catch (Exception ex)
         {

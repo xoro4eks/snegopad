@@ -53,7 +53,8 @@ public sealed partial class OverlayWindow : Window
                 _canvas.InvalidateVisual();
             }
         };
-        _clicks = new ClickDetector(hwnd, _engine.PuffWindow);
+        _clicks = new ClickDetector(hwnd, _engine.PuffWindow,
+            () => _engine.Experimental, _engine.OnExperimentalMouse);
         ApplyBounds();
 
         _source = HwndSource.FromHwnd(hwnd);
@@ -80,6 +81,8 @@ public sealed partial class OverlayWindow : Window
         _engine.SetMaxDriftHeight(_settings.MaxDriftHeight);
         _engine.SetQualityCap(_softwareRendering ? 0.75 : 1.0);
         _engine.OverWindows = _settings.SnowOverWindows;
+        _engine.Experimental = _settings.Experimental;
+        _engine.InputScale = _scale;
         _lastTimestamp = Stopwatch.GetTimestamp();
     }
 
@@ -98,6 +101,7 @@ public sealed partial class OverlayWindow : Window
     {
         double dpi = NativeMethods.GetDpiForWindow(hwnd);
         _scale = dpi > 0 ? dpi / 96.0 : 1.0;
+        _engine.InputScale = _scale;
         _tracker?.SetScale(_scale);
     }
 

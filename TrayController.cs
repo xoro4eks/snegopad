@@ -16,6 +16,7 @@ internal sealed class TrayController : IDisposable
     private readonly ToolStripMenuItem _settingsItem;
     private readonly ToolStripMenuItem _resetItem;
     private readonly ToolStripMenuItem _autostartItem;
+    private readonly ToolStripMenuItem _experimentalItem;
     private readonly ToolStripMenuItem _helpItem;
     private readonly ToolStripMenuItem _exitItem;
     private SettingsWindow? _settingsWindow;
@@ -66,6 +67,16 @@ internal sealed class TrayController : IDisposable
             catch (Exception ex) { Logger.Write(ex); }
         };
         _menu.Items.Add(_autostartItem);
+
+        _experimentalItem = new ToolStripMenuItem();
+        _experimentalItem.Click += (_, _) =>
+        {
+            _settings.Experimental = !_settings.Experimental;
+            _settings.Save();
+            _overlay.ApplySettings();
+            SyncMenu();
+        };
+        _menu.Items.Add(_experimentalItem);
 
         _helpItem = new ToolStripMenuItem();
         _helpItem.Click += (_, _) => System.Windows.MessageBox.Show(
@@ -122,6 +133,8 @@ internal sealed class TrayController : IDisposable
         _settingsItem.Text = Localization.Text["Settings"];
         _resetItem.Text = Localization.Text["ResetSnow"];
         _autostartItem.Text = Localization.Text["Autostart"];
+        _experimentalItem.Text = Localization.Text["ExperimentalMenu"];
+        _experimentalItem.Checked = _settings.Experimental;
         _helpItem.Text = Localization.Text["Help"];
         _exitItem.Text = Localization.Text["Exit"];
         _icon.Text = _settings.Paused ? Localization.Text["TrayPaused"] : Localization.Text["AppTitle"];
