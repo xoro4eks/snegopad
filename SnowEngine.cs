@@ -33,14 +33,7 @@ internal sealed class SnowEngine
         public double X, Y, Vx, Vy, R;
         public int State;      // 0 — стоит, 1 — летит, 2 — схвачен курсором
         public double Timer;
-        public int TargetFolder;
         public double Squash;
-    }
-
-    private struct FolderBox
-    {
-        public double X, Y, W, H;
-        public double Wiggle;
     }
 
     private struct Burst
@@ -124,15 +117,12 @@ internal sealed class SnowEngine
 
     private Surface _bottom = new() { Hwnd = new IntPtr(-1), IsWindow = false, MaxSnow = 26, Z = int.MaxValue };
     private readonly List<Snowman> _snowmen = new(10);
-    private readonly List<FolderBox> _folders = new(6);
     private readonly List<Burst> _bursts = new(40);
     private readonly List<Shard> _shards = new(160);
     private int _grabbedIndex = -1;
     private double _grabLastX, _grabLastY, _grabVx, _grabVy;
     private double _snowmanSpawnAccum;
 
-    private static readonly SolidColorBrush FolderBrush = MakeBrush(System.Windows.Media.Color.FromArgb(225, 250, 204, 110));
-    private static readonly SolidColorBrush FolderTabBrush = MakeBrush(System.Windows.Media.Color.FromArgb(235, 235, 178, 70));
     private static readonly SolidColorBrush SnowmanCoalBrush = MakeBrush(System.Windows.Media.Color.FromArgb(240, 45, 55, 70));
     private static readonly SolidColorBrush SnowmanCarrotBrush = MakeBrush(System.Windows.Media.Color.FromArgb(245, 245, 130, 55));
     private static readonly SolidColorBrush SnowmanScarfBrush = MakeBrush(System.Windows.Media.Color.FromArgb(235, 90, 155, 220));
@@ -772,15 +762,6 @@ internal sealed class SnowEngine
         _bottom.MaxSnow = 24;
         if (_bottom.NeedsResize(_virtualWidth)) _bottom.ResizeColumns(_virtualWidth, 7.3);
         _active.Add(_bottom);
-
-        if (_folders.Count == 0)
-        {
-            double w = 56, h = 38;
-            double y = _bottom.Y - 30;
-            double[] fractions = { 0.14, 0.37, 0.63, 0.86 };
-            foreach (double f in fractions)
-                _folders.Add(new FolderBox { X = _virtualLeft + _virtualWidth * f, Y = y, W = w, H = h });
-        }
     }
 
     private void UpdateExperimental(double dt, double wind)
@@ -827,13 +808,11 @@ internal sealed class SnowEngine
                 s.Y = _bottom.Y - _bottom.H[col] - 2;
                 s.Squash *= Math.Exp(-6 * dt);
                 s.Timer -= dt;
-                if (s.Timer <= 0 && _folders.Count > 0)
+                if (s.Timer <= 0)
                 {
-                    s.TargetFolder = _rng.Next(_folders.Count);
-                    var fld = _folders[s.TargetFolder];
-                    double T = 0.75 + _rng.NextDouble() * 0.45;
-                    s.Vx = (fld.X - s.X) / T;
-                    s.Vy = (fld.Y - s.Y - 0.5 * G * T * T) / T;
+                    // Подпрыгивает и падает обратно в снег, где и разбивается.
+                    s.Vx = (_rng.NextDouble() - 0.5) * 260;
+                    s.Vy = -(220 + _rng.NextDouble() * 150);
                     s.State = 1;
                     s.Squash = -0.25;
                 }
@@ -844,22 +823,6 @@ internal sealed class SnowEngine
                 s.X += s.Vx * dt;
                 s.Y += s.Vy * dt;
                 s.Squash *= Math.Exp(-4 * dt);
-
-                bool delivered = false;
-                for (int fi = 0; fi < _folders.Count; fi++)
-                {
-                    var f = _folders[fi];
-                    if (Math.Abs(s.X - f.X) < f.W * 0.55 + s.R && Math.Abs(s.Y - f.Y) < f.H * 0.6 + s.R)
-                    {
-                        f.Wiggle = 1.0;
-                        _folders[fi] = f;
-                        AddBurst(s.X, s.Y, 1.0);
-                        _snowmen.RemoveAt(i);
-                        delivered = true;
-                        break;
-                    }
-                }
-                if (delivered) continue;
 
                 bool hitWall = s.X < _virtualLeft + 10 || s.X > _virtualLeft + _virtualWidth - 10
                             || s.Y < _virtualTop + 10;
@@ -882,18 +845,12 @@ internal sealed class SnowEngine
                 int bc = Math.Clamp((int)((s.X - _bottom.X) / ColumnWidth), 0, _bottom.H.Length - 1);
                 if (s.Y >= _bottom.Y - _bottom.H[bc] - 3 && s.Vy > 0)
                 {
-                    AddBurst(s.X, s.Y, 0.6);
+                    Shatter(s); // разбивается об снег на визуальные снежинки
                     _snowmen.RemoveAt(i);
                     continue;
                 }
             }
             _snowmen[i] = s;
-        }
-
-        for (int i = 0; i < _folders.Count; i++)
-        {
-            var f = _folders[i];
-            if (f.Wiggle > 0) { f.Wiggle = Math.Max(0, f.Wiggle - dt * 2.2); _folders[i] = f; }
         }
         for (int i = _bursts.Count - 1; i >= 0; i--)
         {
@@ -1017,17 +974,6 @@ internal sealed class SnowEngine
             }
             geo.Freeze();
             dc.DrawGeometry(DriftBrush, null, geo);
-        }
-
-        // Папки-цели внизу
-        for (int i = 0; i < _folders.Count; i++)
-        {
-            var f = _folders[i];
-            double jx = Math.Sin(_time * 28) * 4 * f.Wiggle;
-            double jy = -Math.Abs(Math.Sin(_time * 20)) * 5 * f.Wiggle;
-            double x = f.X - f.W / 2 + jx, y = f.Y - f.H / 2 + jy;
-            dc.DrawRectangle(FolderTabBrush, null, new Rect(x + 3, y - 6, f.W * 0.42, 9));
-            dc.DrawRectangle(FolderBrush, null, new Rect(x, y, f.W, f.H));
         }
 
         // Вспышки и «фантомные» снежинки от удара о стену
